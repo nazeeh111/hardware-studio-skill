@@ -100,6 +100,90 @@ class TestHandoff(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'branch count'):
             inspect_handoff(self.edited(update=True))
 
+    def test_full_inventory_does_not_override_failed_readback(self):
+        source = archive_entries((SAMPLES/'actual-browser-bundle.zip').read_bytes(), source=False)
+        manifest = json.loads(source.pop(MANIFEST))
+        expected = sha(source['captured-source.zip'])
+        examples = [
+            ('assembly/verification', ['readback'], 'failed'),
+            ('assembly/verification', ['readback'], None),
+            ('tray/build-report', ['solid_valid'], False),
+            ('tray/verification', ['lid'], None),
+            ('tray/verification', ['lid', 'seated_overlap_mm3'], 2),
+            ('tray/verification', ['lid', 'shifted_overlap_mm3'], 0),
+            ('tray/verification', ['lid', 'window', 'aperture_probe_overlap_mm3'], 1),
+            ('tray/strict-mesh-verification', ['parts', 'lid', 'stl_export', 'final_sha256'], '0'*64),
+            ('tray/strict-mesh-verification', ['parts', 'lid', 'stl_export_readback', 'exact_byte_replay'], False),
+            ('shared-solid/verification', ['rebuilt_source'], None),
+            ('shared-solid/verification', ['rebuilt_source', 'matched'], False),
+            ('shared-solid/verification', ['rebuilt_source', 'symmetric_difference_mm3'], 3),
+            ('shared-solid/verification', ['stl_check', 'closed_oriented_topology'], False),
+        ]
+        for key, value in [('checked_triangle_centers', 0), ('step_surface_witnesses', []),
+                           ('maximum_center_distance_mm', .2), ('volume_tolerance_mm3', 1e9)]:
+            examples.append(('assembly/verification', ['instances', 0, 'stl_check', key], value))
+        self.manifest = dict(manifest, readback='failed')
+        self.files = source
+        with self.assertRaisesRegex(ValueError, 'readback'):
+            inspect_handoff(self.edited(update=True), expected=expected)
+        self.manifest = manifest
+        for document, keys, value in examples:
+            with self.subTest(document=document, keys=keys):
+                self.files = source.copy()
+                path = 'generated-cad/' + document + '.json'
+                record = json.loads(source[path])
+                target = record
+                for key in keys[:-1]:
+                    target = target[key]
+                if value is None:
+                    del target[keys[-1]]
+                else:
+                    target[keys[-1]] = value
+                self.files[path] = json.dumps(record).encode()
+                with self.assertRaisesRegex(ValueError, document.split('/')[0]):
+                    inspect_handoff(self.edited(update=True), expected=expected)
+
+    def test_unbound_geometry_and_existing_receipt(self):
+        folder = 'generated-cad/assembly/instances/'
+        self.files[folder+'instance-003.stl'] = self.files[folder+'instance-001.stl']
+        target = self.root/'prior.html'
+        target.write_bytes(b'previous')
+        result = subprocess.run([sys.executable, '-B', '-S', str(TOOLS/'project.py'), '--check',
+                                 str(self.edited(update=True)), '--html', str(target)], capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('assembly', json.loads(result.stderr)['error'])
+        self.assertFalse(result.stdout)
+        self.assertEqual(target.read_bytes(), b'previous')
+
+    def test_preserved_normalization_replays_only_zero_area_removals(self):
+        # Extend a retained test fixture with a degenerate copy of its first facet.
+        # Both variants have consistent hashes, counts and a purported passing replay.
+        stem = 'generated-cad/assembly/'
+        final = self.files[stem+'instances/instance-001.stl']
+        count = int.from_bytes(final[80:84], 'little')
+        built = json.loads(self.files[stem+'build-report.json'])
+        verified = json.loads(self.files[stem+'verification.json'])
+        export = built['instance_exports'][0]['stl_export']
+        replay = verified['instances'][0]['stl_export']
+        for zero in (True, False):
+            facet = bytearray(final[84:134])
+            if zero:
+                facet[24:36] = facet[12:24]
+            raw = final[:80] + (count+1).to_bytes(4, 'little') + final[84:] + facet
+            self.files[stem+'instances/instance-001.raw.stl'] = raw
+            for record in (export, replay):
+                record.update(changed=True, raw_file='instance-001.raw.stl', raw_sha256=sha(raw),
+                              source_triangles=count+1)
+            export['removed_zero_area_facets'] = replay['replayed_zero_area_removals'] = 1
+            self.files[stem+'build-report.json'] = json.dumps(built).encode()
+            verified['sha256']['build-report.json'] = sha(self.files[stem+'build-report.json'])
+            self.files[stem+'verification.json'] = json.dumps(verified).encode()
+            if zero:
+                self.assertEqual(inspect_handoff(self.edited(update=True))['recorded_status'], 'passed')
+            else:
+                with self.assertRaisesRegex(ValueError, 'mesh evidence'):
+                    inspect_handoff(self.edited(update=True))
+
     def test_cli_is_read_only_and_preserves_both_receipt_and_source(self):
         target = self.root / 'handoff.html'
         previous = SMALL.read_bytes()
