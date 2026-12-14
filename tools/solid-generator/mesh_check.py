@@ -256,9 +256,13 @@ def _mesh_distance(point, tree, triangles):
 
 
 def _face_witnesses(shape):
+    # OCP 7.x exposes the static downcasts with the _s suffix. The pinned
+    # OCP 8.x uses Face and Vertex. Keep the same trimmed-surface checks.
+    as_face = getattr(TopoDS, 'Face', None) or TopoDS.Face_s
+    as_vertex = getattr(TopoDS, 'Vertex', None) or TopoDS.Vertex_s
     explorer, index = TopExp_Explorer(shape, TopAbs_FACE), 0
     while explorer.More():
-        face = TopoDS.Face(explorer.Current())
+        face = as_face(explorer.Current())
         bounds = BRepTools.UVBounds_s(face)
         if not all(math.isfinite(value) for value in bounds):
             raise ValueError('STEP face has unbounded parameters; no bounded surface witness could be checked.')
@@ -279,7 +283,7 @@ def _face_witnesses(shape):
             vertices = TopExp_Explorer(face, TopAbs_VERTEX)
             if not vertices.More():
                 raise ValueError(f'STEP face {index} has no valid bounded surface witness.')
-            point = BRep_Tool.Pnt_s(TopoDS.Vertex(vertices.Current()))
+            point = BRep_Tool.Pnt_s(as_vertex(vertices.Current()))
             points = [(point.X(), point.Y(), point.Z())]
             kind = 'trimmed-face boundary vertex fallback'
         yield index, kind, points

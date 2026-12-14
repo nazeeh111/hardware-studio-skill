@@ -254,10 +254,12 @@ a { color: inherit; }
 .handoff-actions .button { min-height: 42px; }
 .handoff-status { margin: 18px 0 6px; font-size: 12px; line-height: 1.6; font-weight: 600; color: #2e4f3b; overflow-wrap: anywhere; }
 .handoff-status.interference, .handoff-status.error { color: #9b3e27; }
-.handoff-context, .handoff-limits p { color: #65745c; font-size: 11px; line-height: 1.65; overflow-wrap: anywhere; }
+.handoff-context, .handoff-limits p { color: #455d42; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
 .handoff-limits { margin-top: 17px; border-top: 1px solid #d6ddcb; padding-top: 12px; }
-.handoff-limits summary { font: 500 10px/1.5 var(--mono); color: #4c653d; cursor: pointer; }
-.handoff-limits code { font-size: 10px; overflow-wrap: anywhere; }
+.handoff-limits summary { min-height: 32px; font: 500 13px/1.5 var(--mono); color: #4c653d; cursor: pointer; }
+#project-cad-last-info { white-space: pre-line; font: 12px/1.65 var(--mono); }
+.handoff-limits a { display: inline-block; padding-block: 8px; color: #25563f; }
+.handoff-limits code { font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 530px) { .project-handoff { padding: 17px; } .handoff-stamp { display: none; } .handoff-actions .button { flex: 1 1 100%; } .handoff-contents { flex-direction: column; gap: 5px; } }
 .build-prep > div { border-top: 2px solid #365445; background: #eef3e9; padding: 15px; min-width: 0; }
 .build-prep span { color: #577044; font: 600 9px var(--mono); letter-spacing: .06em; }

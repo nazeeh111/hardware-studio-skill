@@ -15,7 +15,7 @@ Plan parts, wiring and build steps. Give parts real geometry. Keep the captured 
 
 One source can be structurally valid and still place parts in interference. This worked case keeps the actual source ZIP, generated STEP/STL, fresh readback and exact file hashes together. The nominal checks do not mark the device safe or ready to build.
 
-[Original workspace capture](assets/studio-desktop-current.jpg)
+[Open the spacer receipt](https://nazeeh111.github.io/hardware-studio-skill/docs/handoff/spacers.html) · [Compare an interference report](https://nazeeh111.github.io/hardware-studio-skill/docs/handoff/interference.html) · [Original workspace capture](assets/studio-desktop-current.jpg)
 
 Hardware Studio runs without a paid API. Your project stays in browser storage; optional AI and CAD run through local services.
 
@@ -68,6 +68,21 @@ In **Build**, choose **Build project + CAD ZIP** on the local CAD server. It cap
 ![Captured project and CAD handoff](assets/project-cad-handoff.jpg)
 
 [Inspect the actual three-branch browser package](examples/project-cad-handoff/README.md) · [Compiler contract](tools/project-generator/README.md)
+
+## Check a package you received
+
+Inspect the retained spacer handoff with Python 3.10 or newer. This command needs only the standard library. It reads the ZIP in memory and leaves both inputs untouched.
+
+```sh
+python3 tools/project-generator/project.py \
+  --check docs/presentation/checked-cad.zip \
+  --source-zip docs/presentation/captured-source.zip \
+  --html spacer-receipt.html
+```
+
+Open the new HTML file and choose [the combined ZIP](docs/presentation/checked-cad.zip) to compare the entire download against its recorded fingerprint. The receipt identifies **23 payloads**, **11 captured source files**, and a **3 mm** recorded distance between two instances. The [second receipt](docs/handoff/interference.html) covers a [different five-instance example](examples/project-cad-handoff/interference-bundle.zip) with one overlap above the reporting threshold. Both packages have coherent inventories.
+
+For your own file, omit `--source-zip` if the original is unavailable and give `--html` a new filename. The output will say whether an external source matched. Share fingerprints through a separate trusted channel. Hashes can detect changed files, but they cannot establish authorship, recompute geometry or certify a physical build. [Read the checker contract](tools/project-generator/README.md#inspect-a-delivered-package).
 
 ## Check a proposal before replacing the source
 
