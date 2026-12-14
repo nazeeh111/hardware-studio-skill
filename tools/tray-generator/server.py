@@ -270,7 +270,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(403, {'error': 'Local origin required.'})
         path = urlsplit(self.path).path
         if path == '/api/health':
-            return self._json(200, {'ok': True, 'cad': 'OpenCascade', 'units': 'mm', 'schema': 'hardware-studio-tray-v1', 'features': ['tray-preview-v1', 'feature-solid-v1', 'profile-solid-v1', 'placed-assembly-v1', 'sampled-mesh-readback-v1', 'project-cad-package-v1'] + (['curved-solid-v1'] if CURVED_RUNTIME else [])})
+            return self._json(200, {'ok': True, 'cad': 'OpenCascade', 'units': 'mm', 'schema': 'hardware-studio-tray-v1', 'features': ['tray-preview-v1', 'feature-solid-v1', 'profile-solid-v1', 'placed-assembly-v1', 'sampled-mesh-readback-v1', 'project-cad-package-v1', 'handoff-content-digest-v1'] + (['curved-solid-v1'] if CURVED_RUNTIME else [])})
         if path.startswith('/api/'):
             return self._json(404, {'error': 'Unknown API route.'})
         return super().do_GET()
@@ -336,6 +336,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/project-cad':
                 self.send_header('X-Hardware-Studio-Source-SHA256', package_hash)
                 self.send_header('X-Hardware-Studio-CAD-Status', package_status)
+                checksum = base64.b64encode(hashlib.sha256(body).digest()).decode('ascii')
+                self.send_header('Content-Digest', f'sha-256=:{checksum}:')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')

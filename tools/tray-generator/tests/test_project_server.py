@@ -48,12 +48,16 @@ class ProjectServerTests(unittest.TestCase):
     def test_actual_source_geometry_manifest_and_http_binding(self):
         source=source_zip()
         with urlopen(self.base+'/api/health',timeout=10) as response:
-            self.assertIn('project-cad-package-v1',json.load(response)['features'])
+            features = json.load(response)['features']
+            self.assertIn('project-cad-package-v1', features)
+            self.assertIn('handoff-content-digest-v1', features)
         with self.post(source) as response:
             self.assertEqual(response.headers.get_content_type(),'application/zip')
             self.assertEqual(response.headers['X-Hardware-Studio-Source-SHA256'],hashlib.sha256(source).hexdigest())
             self.assertEqual(response.headers['X-Hardware-Studio-CAD-Status'],'passed')
             output=response.read()
+            digest = base64.b64encode(hashlib.sha256(output).digest()).decode('ascii')
+            self.assertEqual(response.headers['Content-Digest'], f'sha-256=:{digest}:')
         with zipfile.ZipFile(io.BytesIO(output)) as archive,zipfile.ZipFile(io.BytesIO(source)) as original:
             self.assertIsNone(archive.testzip())
             for name in original.namelist():self.assertEqual(archive.read(name),original.read(name))

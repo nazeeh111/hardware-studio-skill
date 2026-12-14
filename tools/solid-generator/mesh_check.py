@@ -11,19 +11,7 @@ import struct
 import tempfile
 import time
 
-from OCP.BRep import BRep_Builder, BRep_Tool
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-from OCP.BRepGProp import BRepGProp
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.BRepClass import BRepClass_FaceClassifier
-from OCP.BRepTools import BRepTools
-from OCP.GProp import GProp_GProps
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopAbs_IN, TopAbs_ON
-from OCP.TopExp import TopExp_Explorer
-from OCP.TopoDS import TopoDS, TopoDS_Compound
-from OCP.gp import gp_Pnt, gp_Pnt2d
-
+# Keep receipt replay available without a native CAD installation.
 MAX_TRIANGLES = 400_000
 # Includes bounded source origins/arc extents under rigid assembly placements.
 MAX_COORDINATE_MM = 4000
@@ -109,6 +97,35 @@ def verify_export_mesh_record(path, record):
     reference only the canonical same-directory ``<stem>.raw.stl`` sibling.
     Hashes, counts and bytes are verified; no mesh or report is changed.
     """
+    if not isinstance(record, dict) or type(record.get('changed')) is not bool:
+        raise ValueError('STL export record has unsupported or missing fields.')
+    path = Path(path)
+    raw_path = path.with_suffix('.raw.stl')
+    if path.suffix != '.stl' or path.is_symlink() or not path.is_file():
+        raise ValueError('STL export verification needs a regular final .stl file.')
+    if record['changed']:
+        if record['raw_file'] != raw_path.name:
+            raise ValueError('STL export record must reference its controlled canonical .raw.stl sibling.')
+        if raw_path.is_symlink() or not raw_path.is_file():
+            raise ValueError('Preserved raw STL is missing or is not a regular file.')
+    elif record['raw_file'] is not None or raw_path.exists() or raw_path.is_symlink():
+        raise ValueError('An unchanged STL export must not reference or leave an unreported raw sibling.')
+
+    def read_bounded(mesh):
+        try:
+            if not 284 <= mesh.stat().st_size <= 84+MAX_TRIANGLES*50:
+                raise ValueError('STL export bytes exceed the bounded binary mesh limits.')
+            data = mesh.read_bytes()
+        except OSError as error:
+            raise ValueError('STL export bytes could not be read for receipt verification.') from error
+        return data
+
+    raw = read_bounded(raw_path) if record['changed'] else None
+    return verify_export_bytes(read_bounded(path), raw, raw_path.name, record)
+
+
+def verify_export_bytes(final, raw, expected_raw_name, record):
+    """Replay the same bounded export policy on file or archive bytes."""
     fields = {'changed', 'source_triangles', 'final_triangles', 'removed_zero_area_facets',
               'maximum_removed_area_mm2', 'criterion', 'raw_sha256', 'final_sha256',
               'raw_file', 'limit'}
@@ -129,34 +146,23 @@ def verify_export_mesh_record(path, record):
             raise ValueError('STL export record needs lowercase SHA256 hashes.')
     if record['changed'] != (record['removed_zero_area_facets'] > 0):
         raise ValueError('STL export record change flag disagrees with its removed count.')
-    path = Path(path)
-    raw_path = path.with_suffix('.raw.stl')
-    if path.suffix != '.stl' or path.is_symlink() or not path.is_file():
-        raise ValueError('STL export verification needs a regular final .stl file.')
-    if record['changed']:
-        if record['raw_file'] != raw_path.name:
-            raise ValueError('STL export record must reference its controlled canonical .raw.stl sibling.')
-        if raw_path.is_symlink() or not raw_path.is_file():
-            raise ValueError('Preserved raw STL is missing or is not a regular file.')
-    elif record['raw_file'] is not None or raw_path.exists() or raw_path.is_symlink():
-        raise ValueError('An unchanged STL export must not reference or leave an unreported raw sibling.')
+    if record['changed'] is not (raw is not None) or record['raw_file'] != (expected_raw_name if raw is not None else None):
+        raise ValueError('STL export disagrees with its controlled raw sibling.')
 
-    def read_bounded(mesh):
-        try:
-            if not 284 <= mesh.stat().st_size <= 84+MAX_TRIANGLES*50:
-                raise ValueError('STL export bytes exceed the bounded binary mesh limits.')
-            data = mesh.read_bytes()
-        except OSError as error:
-            raise ValueError('STL export bytes could not be read for receipt verification.') from error
+    def triangle_count(data):
+        if len(data) < 84:
+            raise ValueError('Incomplete binary STL.')
         count = struct.unpack_from('<I', data, 80)[0]
         if not 4 <= count <= MAX_TRIANGLES or len(data) != 84+count*50:
             raise ValueError('STL export binary triangle count or length is invalid.')
-        return data, count
+        return count
 
-    final, final_count = read_bounded(path)
+    final_count = triangle_count(final)
     if final_count != record['final_triangles'] or hashlib.sha256(final).hexdigest() != record['final_sha256']:
         raise ValueError('Final STL bytes or triangle count differ from the export record.')
-    raw, raw_count = read_bounded(raw_path) if record['changed'] else (final, final_count)
+    if raw is None:
+        raw = final
+    raw_count = triangle_count(raw)
     if raw_count != record['source_triangles'] or hashlib.sha256(raw).hexdigest() != record['raw_sha256']:
         raise ValueError('Preserved raw STL bytes or triangle count differ from the export record.')
     kept, removed = [], 0
@@ -183,6 +189,11 @@ def verify_export_mesh_record(path, record):
             'exact_byte_replay': True}
 
 def _boundary(shape):
+    from OCP.BRep import BRep_Builder
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS_Compound
+
     builder, boundary = BRep_Builder(), TopoDS_Compound()
     builder.MakeCompound(boundary)
     explorer, count = TopExp_Explorer(shape, TopAbs_FACE), 0
@@ -256,9 +267,22 @@ def _mesh_distance(point, tree, triangles):
 
 
 def _face_witnesses(shape):
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.BRepTools import BRepTools
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX, TopAbs_IN
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.gp import gp_Pnt2d
+
+    # OCP 7.x exposes the static downcasts with the _s suffix. The pinned
+    # OCP 8.x uses Face and Vertex. Keep the same trimmed-surface checks.
+    as_face = getattr(TopoDS, 'Face', None) or TopoDS.Face_s
+    as_vertex = getattr(TopoDS, 'Vertex', None) or TopoDS.Vertex_s
     explorer, index = TopExp_Explorer(shape, TopAbs_FACE), 0
     while explorer.More():
-        face = TopoDS.Face(explorer.Current())
+        face = as_face(explorer.Current())
         bounds = BRepTools.UVBounds_s(face)
         if not all(math.isfinite(value) for value in bounds):
             raise ValueError('STEP face has unbounded parameters; no bounded surface witness could be checked.')
@@ -279,7 +303,7 @@ def _face_witnesses(shape):
             vertices = TopExp_Explorer(face, TopAbs_VERTEX)
             if not vertices.More():
                 raise ValueError(f'STEP face {index} has no valid bounded surface witness.')
-            point = BRep_Tool.Pnt_s(TopoDS.Vertex(vertices.Current()))
+            point = BRep_Tool.Pnt_s(as_vertex(vertices.Current()))
             points = [(point.X(), point.Y(), point.Z())]
             kind = 'trimmed-face boundary vertex fallback'
         yield index, kind, points
@@ -295,6 +319,14 @@ def check_mesh(path, shape, *, time_budget_seconds=45):
     accommodates export roundoff without silently changing the surface limit.
     Exhausting the time budget rejects the check; it never switches to a sample.
     """
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_SHELL
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.gp import gp_Pnt
+
     if not isinstance(time_budget_seconds, (int, float)) or isinstance(time_budget_seconds, bool) or not math.isfinite(time_budget_seconds) or time_budget_seconds <= 0:
         raise ValueError('Mesh verification needs a positive finite time budget.')
     started = time.monotonic()

@@ -25,6 +25,8 @@ HARDWARE_STUDIO_PYTHON=/absolute/path/to/ocp-python sh tools/tray-generator/run-
 
 An OCP environment without build123d supports existing sources made from boxes, cylinders, polygon profiles, trays and rigid placements of those shapes. Curved profiles and fillets require the project runtime and report unavailable when it is missing. GitHub Pages serves the editor; it cannot execute this local CAD service.
 
+The mesh reader handles both the OCP 7.x static face and vertex downcasts and the OCP 8.x names. The fallback check used `cadquery-ocp 7.8.1.1.post1` on Python 3.12 to rebuild just the retained two-spacer source. Both reopened STEP solids measured 320 mm³ with a 3 mm gap. That check does not qualify advanced geometry with the fallback.
+
 ## What checks establish
 
 Actual STEP files are reopened in a fresh process. Shape validity, connected solids, bounds, volume, source reconstruction where applicable and supplied material/void probes are separate checks. Writer and reader use the same OpenCascade kernel.

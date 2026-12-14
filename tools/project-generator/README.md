@@ -98,3 +98,23 @@ The suite builds an actual three-branch archive with optional cover, preserves
 source hashes and original bytes, checks placed and unplaced asset bindings,
 rejects malformed archives and mismatched sources, preserves an existing output,
 and verifies descendant termination after both exit and timeout.
+
+
+## Inspect a delivered package
+
+```sh
+python3 tools/project-generator/project.py --check handoff.zip
+python3 tools/project-generator/project.py --check handoff.zip --source-zip original.zip --html review.html
+```
+
+The recipient needs Python 3.10+ with the standard library. No CAD kernel, third-party ZIP implementation, browser workspace, AI or network access is required. Run the checker against the actual combined ZIP, leaving the container intact. `--source-zip` compares its exact captured bytes. Alternatively use `--expect-source` with an externally supplied SHA-256. Two freshly exported sources can differ in ZIP timestamps even when their individual records agree.
+
+The default result is JSON with schema `hardware-studio-handoff-check-v1`. Exit 0 means the files and checked claims agree. Inspect `recorded_status` separately. A completed `interference` report also returns 0 and lists the affected pairs. Exit 1 means an archive, consistency or file error. Choose an absent output path for `--html`. The optional receipt carries filenames, instance IDs, pair measurements and hashes. Review that metadata before sharing. It omits project notes, plans, source images and geometry. Its browser file picker checks only the full ZIP fingerprint on this device.
+
+The checker compares all root entries with the nested source, checks payload sizes and SHA-256 values, reconciles part bindings, normalized sources, expected branch records, STEP and STL fingerprints, and recomputes the label for every recorded pair. It derives the allowed geometry files from requested branches, assets, placements, lid and preserved raw exports. A listed extra placement also fails. Original STL exports and replay records must agree with the archive bytes, including any recorded removal of zero-area facets. The reader checks topology flags, center counts, sampled face coverage, volume allowances, source probes and requested lid or curved-source results against the recorded limits.
+
+Only overlap **greater than 0.01 mm³** is labeled interference. A small positive overlap can remain under the limit. This check does not repeat the geometry kernel calculations. For independent confirmation, rebuild the trusted original in a new location and measure the relevant outputs separately.
+
+The v1 reader uses [Python ZIP handling](https://docs.python.org/3/library/zipfile.html) for stored and deflated entries, caps outer input and expanded content at 64 MiB each, and accepts up to 256 regular files. The nested source keeps its own 12 MiB compressed, 16 MiB expanded and 32-entry bounds. Each file must occur once in the payload inventory, following the [BagIt completeness principle](https://www.rfc-editor.org/rfc/rfc8493.html#section-2.1). The existing Studio format stays unchanged.
+
+Current generation runs this reader on the completed ZIP before publishing it. The local server advertises `handoff-content-digest-v1` and sends a SHA-256 [Content-Digest](https://www.rfc-editor.org/rfc/rfc9530.html#section-2) for the full response. The browser checks it with [Web Crypto](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest) before replacing a previous download. An older service without the digest capability remains usable with an explicit warning. Transfer integrity is separate from the source archive hash, signature verification and physical validation.

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 sys.dont_write_bytecode = True
 TOOLS = Path(__file__).resolve().parents[1]
@@ -87,40 +88,56 @@ def equal_json(a, b):
     return a == b
 
 
-def read_source(path):
-    if path.is_symlink() or not path.is_file() or not 22 <= path.stat().st_size <= MAX_SOURCE_ZIP:
-        raise ValueError('Source must be a regular ZIP file of at most 12 MiB.')
-    raw = path.read_bytes()
-    if not 22 <= len(raw) <= MAX_SOURCE_ZIP: raise ValueError('Source ZIP changed or exceeds 12 MiB.')
+def read_bytes(path, limit, label):
+    if path.is_symlink() or not path.is_file() or not 22 <= path.stat().st_size <= limit:
+        raise ValueError(f'{label} needs a regular ZIP file of at most {limit // (1024 * 1024)} MiB.')
+    with path.open('rb') as stream:
+        raw = stream.read(limit + 1)
+    if not 22 <= len(raw) <= limit:
+        raise ValueError(f'{label} changed while opening or exceeds its size limit.')
+    return raw
+
+
+def archive_entries(raw, *, source):
+    """Read a bounded regular file inventory in memory. Nothing is extracted."""
+    count = MAX_SOURCE_ENTRIES if source else 256
+    limit = MAX_SOURCE_TOTAL if source else MAX_OUTPUT
     entries = {}
+    total = 0
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             infos = archive.infolist()
-            if not 1 <= len(infos) <= MAX_SOURCE_ENTRIES:
-                raise ValueError('Source ZIP must contain at most 32 entries.')
-            total = 0
+            if not 1 <= len(infos) <= count:
+                raise ValueError(f'ZIP must contain at most {count} entries.')
             for info in infos:
                 name = info.filename
-                if (name != info.orig_filename or name in entries or
-                    name not in BASE | OPTIONAL and not re.fullmatch(r'cad-sources/part-00[1-8]\.json', name)):
-                    raise ValueError(f'Duplicate, unsafe or unexpected ZIP entry: {name!r}.')
                 mode = (info.external_attr >> 16) & 0xffff
+                if (name != info.orig_filename or name in entries or
+                    not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*', name)):
+                    raise ValueError('Duplicate or unsupported ZIP entry.')
+                if source and name not in BASE | OPTIONAL and not re.fullmatch(r'cad-sources/part-00[1-8]\.json', name):
+                    raise ValueError('Unexpected source ZIP entry.')
                 if (info.flag_bits & 1 or info.is_dir() or
                     stat.S_IFMT(mode) not in (0, stat.S_IFREG) or
                     info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
                     raise ValueError('ZIP entries must be unencrypted regular stored/deflated files.')
                 total += info.file_size
-                if total > MAX_SOURCE_TOTAL or info.file_size > MAX_SOURCE_TOTAL:
-                    raise ValueError('Source ZIP exceeds 16 MiB uncompressed.')
-                # read() checks CRC; its maximum allocation is bounded above.
+                if total > limit:
+                    raise ValueError(f'ZIP exceeds {limit // (1024 * 1024)} MiB uncompressed.')
                 data = archive.read(info)
-                if len(data) != info.file_size: raise ValueError('ZIP entry length differs from its directory.')
+                if len(data) != info.file_size:
+                    raise ValueError('ZIP entry length differs from its directory.')
                 entries[name] = data
-    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError) as error:
-        raise ValueError(f'Invalid source ZIP: {error}.') from None
-    if not BASE <= entries.keys():
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, zlib.error) as error:
+        raise ValueError('ZIP data could not be read or failed a CRC check.') from error
+    if source and not BASE <= entries.keys():
         raise ValueError('Source ZIP is missing required project export entries.')
-    return raw, entries
+    return entries
+
+
+def read_source(path):
+    raw = read_bytes(path, MAX_SOURCE_ZIP, 'Source')
+    return raw, archive_entries(raw, source=True)
 
 
 def validate_sources(entries):
@@ -327,6 +344,9 @@ def generate(source, destination):
             for name, data in payloads.items(): archive.writestr(name, data)
         if archive_path.stat().st_size > MAX_OUTPUT: raise ValueError('Combined ZIP exceeds 64 MiB.')
         with archive_path.open('rb') as archive: os.fsync(archive.fileno())
+        # Check the final compressed bytes using the same reader as a recipient.
+        run([Path(__file__).resolve(), '--check', archive_path, '--expect-source', sha(raw)],
+            60, 'Completed handoff')
         # Atomic create-if-absent: unlike replace/rename this never overwrites a
         # destination created while generation was running, including symlinks.
         os.link(archive_path, destination)
@@ -347,12 +367,28 @@ def supervise(command, timeout=480):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source-zip', type=Path)
+    parser.add_argument('--check', type=Path, metavar='HANDOFF.zip',
+                        help='Check a captured CAD package offline. Requires only Python, no CAD runtime.')
+    parser.add_argument('--expect-source', metavar='SHA256', help='Require this captured source ZIP hash.')
+    parser.add_argument('--html', type=Path, help='Write a standalone review to a new file with --check.')
+    parser.add_argument('--source-zip', type=Path, help='Original Studio source, optional with --check.')
     parser.add_argument('--out', type=Path)
     parser.add_argument('--strict-tray', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--worker', action='store_true', help='Inherit an external supervisor process group (server only).')
     args = parser.parse_args()
     try:
+        if args.check:
+            if args.worker or args.strict_tray or args.out:
+                parser.error('--check cannot be combined with a build.')
+            from handoff import inspect_handoff
+            report = inspect_handoff(args.check, args.source_zip, args.expect_source)
+            if args.html:
+                from handoff_report import write_report
+                write_report(args.html, report)
+            print(json.dumps(report, allow_nan=False))
+            return
+        if args.html or args.expect_source:
+            parser.error('--html and --expect-source require --check.')
         if args.strict_tray:
             strict_tray(args.strict_tray)
             return

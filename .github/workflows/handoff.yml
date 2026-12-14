@@ -1,0 +1,43 @@
+name: CAD handoff
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify transfers and reproduce the two published receipts
+        run: |
+          node --test --test-concurrency=1 tests/*.test.js
+          python -B -S -m unittest discover -s tools/project-generator/tests -p test_handoff.py -v
+          python -B -S tools/project-generator/project.py --check docs/presentation/checked-cad.zip --source-zip docs/presentation/captured-source.zip --html "$RUNNER_TEMP/spacers.html"
+          python -B -S tools/project-generator/project.py --check examples/project-cad-handoff/interference-bundle.zip --html "$RUNNER_TEMP/interference.html"
+          cmp docs/handoff/spacers.html "$RUNNER_TEMP/spacers.html"
+          cmp docs/handoff/interference.html "$RUNNER_TEMP/interference.html"
+      - name: Exercise local file checks, keyboard and tagged axe rules in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.65.0 axe-core@4.12.1
+          python -m http.server 8187 --bind 127.0.0.1 --directory docs/handoff &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8187/spacers.html -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/handoff.browser.cjs
+      - name: Save handoff screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hardware-studio-handoffs
+          path: build/screens/*.png
+          retention-days: 7

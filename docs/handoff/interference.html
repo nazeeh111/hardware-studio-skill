@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Hardware Studio · CAD handoff</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#162d27;background:#f6f5ed;line-height:1.55}
+*{box-sizing:border-box}
+body,h1,h2,ul,ol,dl,dd{margin:0}
+header{display:flex;align-items:center;gap:14px;background:#142b25;color:#f8faee;padding:18px max(6vw,calc((100vw - 960px)/2));font-size:14px;font-weight:750;letter-spacing:.07em}
+.mark{color:#172f27;background:#cdf18e;padding:3px 8px;font-size:21px;line-height:1.25;letter-spacing:-.05em}
+.mark span{vertical-align:top;font-size:14px}
+.edition{margin-left:auto;font:12px ui-monospace,monospace;letter-spacing:.08em;color:#cef098}
+main{width:min(88vw,960px);margin:auto;padding:clamp(28px,6vw,68px) 0 48px;overflow-wrap:anywhere}
+.lead,.transfer{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:clamp(20px,4vw,52px)}
+.kicker,small,dt,label{display:block;font:600 .78rem/1.5 ui-monospace,monospace;letter-spacing:.06em;color:#425b4f}
+.kicker{text-transform:uppercase;margin:0 0 10px}
+h1{font:normal clamp(2.3rem,5.8vw,4.2rem)/1.05 Georgia,serif;letter-spacing:-.035em}
+h2{font-size:clamp(1.23rem,2.5vw,1.65rem);letter-spacing:-.025em;line-height:1.24}
+p{margin:.5rem 0 0;color:#40564d;max-width:76ch}
+.reading{background:#e1edce;border-left:4px solid #34634a;padding:20px}
+.reading b{font:600 clamp(1.35rem,3vw,2rem)/1.3 ui-monospace,monospace;display:block;margin-top:8px}
+.warning h1,.warning b,.hit strong,.hit small,#match[data-state="error"]{color:#8e341b}
+.warning .reading,.hit{background:#fae6d3;border-color:#a04027}
+.context{margin:22px 0 32px}
+.transfer{border:1px solid #859785;background:#fffef9;padding:clamp(15px,3vw,30px)}
+input{margin-top:6px;color:inherit;display:block;width:100%;min-height:48px;font:inherit;font-size:.92rem}
+input::file-selector-button{min-height:44px;margin-right:10px;padding:0 15px;background:#183a30;color:white;font:inherit;border:0;border-radius:4px;cursor:pointer}
+input:focus-visible{outline:3px solid #8c351e;outline-offset:3px}
+#match{font-weight:600;font-size:.94rem}
+#match[data-state="pass"]{color:#195738}
+section+section,footer{margin-top:38px;border-top:1px solid #99a899;padding-top:26px}
+ol,ul{list-style:none;padding:0;margin-top:20px}
+ol li{display:grid;grid-template-columns:1.2fr .75fr 1fr;gap:16px;padding:13px 12px;border-top:1px solid #b7c2b4;font-variant-numeric:tabular-nums}
+li div, .transfer>div, .lead>div{min-width:0}
+ul li{margin:.4rem 0}
+dt{margin-top:18px}
+dd,code{font: .9rem/1.65 ui-monospace,monospace;overflow-wrap:anywhere}
+code{display:block;color:#f5ffe1;background:#142b25;padding:12px 18px;margin:12px 0 18px}
+@media(max-width:700px){
+  .edition{display:none}
+  .lead,.transfer{grid-template-columns:1fr}
+  ol li{grid-template-columns:1fr 1fr;gap:10px}
+  ol li div:first-child{grid-column:1/-1}
+  .reading{padding:15px}
+}
+@media print{
+  header,.transfer{display:none}
+  :root{font-size:11pt;background:white}
+  main{padding:0;width:100%}
+  li,dd,footer{break-inside:avoid}
+  code{color:#111;background:transparent;padding:0}
+}
+</style>
+</head>
+<body>
+
+<header><div class="mark">H<span>+</span></div> HARDWARE / STUDIO <span class="edition">CAD HANDOFF · V1</span></header>
+<main>
+<section class="lead warning">
+ <div><p class="kicker">Recorded assembly result</p><h1>Interference recorded</h1></div>
+ <div class="reading"><small>Largest recorded overlap</small><b>4093.542869885118 mm³</b></div>
+</section>
+<p class="context">The file inventory and checked readback fields agree. The checker replayed the mesh export bytes.
+Geometry measurements come from saved reports. Physical fit remains untested. Contact and small overlaps can fall within the limit.</p>
+<section class="transfer">
+ <div><h2>Compare a received ZIP</h2><p>Choose the combined package. Its SHA-256 is computed on this device.
+ Neither the project nor its files leave your browser.</p></div>
+ <div><label for="archive">Project + CAD ZIP</label>
+ <input id="archive" type="file" accept=".zip,application/zip" data-size="563789">
+ <p role="status" id="match" aria-live="polite">Waiting for your file.</p></div>
+</section>
+<section>
+ <p class="kicker">01 / Evidence</p>
+ <h2>10 placement pairs · 1 above the limit</h2>
+ <p>Only overlaps strictly greater than 0.01 mm³ count as interference. Distances and volumes
+ come from the saved readback. Unplaced assets are excluded.</p>
+ <ol><li class="hit"><div><strong>tab-1 <span>↔</span> tab-2</strong><small>Interference</small></div><div><small>Distance</small>0 mm</div><div><small>Overlap</small>4093.542869885118 mm³</div></li><li class=""><div><strong>tab-3 <span>↔</span> tab-4</strong><small>Within recorded limit</small></div><div><small>Distance</small>10 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-4 <span>↔</span> tab-5</strong><small>Within recorded limit</small></div><div><small>Distance</small>10 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-1 <span>↔</span> tab-3</strong><small>Within recorded limit</small></div><div><small>Distance</small>60 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-2 <span>↔</span> tab-3</strong><small>Within recorded limit</small></div><div><small>Distance</small>60 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-3 <span>↔</span> tab-5</strong><small>Within recorded limit</small></div><div><small>Distance</small>60 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-1 <span>↔</span> tab-4</strong><small>Within recorded limit</small></div><div><small>Distance</small>110 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-2 <span>↔</span> tab-4</strong><small>Within recorded limit</small></div><div><small>Distance</small>110 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-1 <span>↔</span> tab-5</strong><small>Within recorded limit</small></div><div><small>Distance</small>160 mm</div><div><small>Overlap</small>0 mm³</div></li><li class=""><div><strong>tab-2 <span>↔</span> tab-5</strong><small>Within recorded limit</small></div><div><small>Distance</small>160 mm</div><div><small>Overlap</small>0 mm³</div></li></ol>
+</section>
+<section>
+ <p class="kicker">02 / Contents</p>
+ <h2>45 payloads · 13 original source files</h2>
+ <p>Checked the nested source only. No external source was supplied.</p><ul><li><b>Tray</b> · tray-spec.json</li><li><b>Shared solid</b> · solid-spec.json</li><li><b>Assembly</b> · assembly-spec.json</li></ul>
+ <dl><dt>Combined ZIP · 563,789 bytes · SHA-256</dt>
+ <dd id="archive-sha">14316f24c4f0cf2e1613344bd5ee9342256086bedf711b1023dd5d96311af7a7</dd>
+ <dt>Captured source ZIP · SHA-256</dt><dd>2ba2c6c605dcafaf865c9f31799111e8678a253bd8b6d38f55776bac95c13da8</dd>
+ <dt>Project JSON · SHA-256</dt><dd>2ffd7715ca156488e69019d546de2c7846233f24fc6824293e9ef8986d2bce02</dd></dl>
+</section>
+<footer><h2>Repeat the check</h2>
+<p>From the Hardware Studio repository, run this command with your own ZIP filename.</p>
+<code>python3 tools/project-generator/project.py --check handoff.zip</code>
+<p>Compare fingerprints through an independent channel. Hashes cannot authenticate who made the
+files. Same-kernel readback cannot establish manufacturing tolerances, strength or electrical behavior.</p></footer>
+</main>
+
+<script>
+'use strict';
+const fileInput=document.getElementById('archive');
+const message=document.getElementById('match');
+const expected=document.getElementById('archive-sha').textContent;
+let revision=0;
+function show(text,state){
+  message.textContent=text;
+  message.dataset.state=state;
+}
+fileInput.addEventListener('change', async()=>{
+  const current=++revision;
+  const file=fileInput.files[0];
+  if(!file)return show('Waiting for your file.','idle');
+  if(file.size!==Number(fileInput.dataset.size))return show('Different size. Select the original combined ZIP.','error');
+  show('Comparing your file…','pending');
+  try{
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    if(current!==revision)return;
+    const actual=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+    if(actual===expected)show('Exact match. This ZIP has the recorded SHA-256.','pass');
+    else show('Different SHA-256. Check the package revision and try again.','error');
+  }catch{
+    if(current===revision)show('Could not read this file. Try again or repeat the Python check below.','error');
+  }
+});
+</script>
+</body>
+</html>

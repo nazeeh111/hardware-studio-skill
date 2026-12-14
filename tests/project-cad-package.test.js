@@ -114,3 +114,53 @@ test('empty or non-byte source archives and truncated declared responses never d
  for(const archive of [()=>new Uint8Array(),()=>new Blob([zip])]){const env=setup({archive});await env.controller.refreshRuntime();assert.equal(await env.controller.build(),false);assert.equal(env.requests.length,1);assert.equal(env.downloads.length,0);}
  const env=setup({reply:({sourceHash})=>new Response(zip,{headers:{'Content-Type':'application/zip','Content-Length':String(zip.length+1),'X-Hardware-Studio-Source-SHA256':sourceHash,'X-Hardware-Studio-CAD-Status':'passed'}})});await env.controller.refreshRuntime();assert.equal(await env.controller.build(),false);assert.match(env.controller.state().message,/truncated/);assert.equal(env.downloads.length,0);
 });
+
+test('the returned ZIP digest protects a completed download independently of source identity',async()=>{
+ const expected=await hash(zip);
+ const checksum='sha-256=:'+Buffer.from(expected,'hex').toString('base64')+':';
+ let mode='intact';
+ const env=setup({features:['project-cad-package-v1','handoff-content-digest-v1'],reply:({sourceHash})=>{
+  const headers={'Content-Type':'application/zip','X-Hardware-Studio-Source-SHA256':sourceHash,'X-Hardware-Studio-CAD-Status':'passed'};
+  if(mode!=='missing')headers['Content-Digest']=checksum;
+  const bytes=zip.slice();
+  if(mode==='altered')bytes[48]^=1;
+  return new Response(bytes,{headers});
+ }});
+ await env.controller.refreshRuntime();
+ assert.equal(await env.controller.build(),true);
+ const original=env.controller.state().last;
+ assert.equal(original.digestMatched,true);
+ assert.equal(original.archiveSha256,expected);
+ for(mode of ['altered','missing']){
+  assert.equal(await env.controller.build(),false);
+  assert.match(env.controller.state().message,/digest/i);
+  assert.deepEqual(env.controller.state().last,original);
+  assert.equal(env.downloads.length,1);
+ }
+ assert.equal(await env.controller.downloadLast(),true);
+ assert.deepEqual(new Uint8Array(await env.downloads[1].blob.arrayBuffer()),zip);
+});
+
+test('older services retain the source check and explicitly lack response verification',async()=>{
+ const env=setup();
+ await env.controller.refreshRuntime();
+ assert.equal(await env.controller.build(),true);
+ assert.equal(env.controller.state().last.digestMatched,false);
+ assert.equal(env.controller.state().last.archiveSha256,await hash(zip));
+});
+
+test('a delayed download failure cannot replace the newer completed warning',async()=>{
+ const wait=deferred();
+ let count=0;
+ const env=setup({download:async()=>{if(++count===1)await wait.promise;}});
+ await env.controller.refreshRuntime();
+ const first=env.controller.build();
+ await settle(()=>count===1);
+ env.setProject({...project(),title:'Second capture'});
+ assert.equal(await env.controller.build(),true);
+ const second=env.controller.state();
+ wait.resolve(Promise.reject(new Error('First attempt failed')));
+ assert.equal(await first,true);
+ assert.equal(env.controller.state().message,second.message);
+ assert.deepEqual(env.controller.state().last,second.last);
+});
